@@ -26,7 +26,7 @@ tmux-model-usage shows the five-hour subscription usage for Claude Code, Codex, 
 Add this line to your tmux configuration before the TPM initialization line.
 
 ```tmux
-set -g @plugin 'zxcvb17295/tmux-model-usage'
+set -g @plugin 'jimmylai-dev/tmux-model-usage'
 ```
 
 Reload the configuration and press `prefix + I` (uppercase I) to install.
@@ -34,7 +34,7 @@ Reload the configuration and press `prefix + I` (uppercase I) to install.
 ### Manual
 
 ```sh
-git clone https://github.com/zxcvb17295/tmux-model-usage.git
+git clone https://github.com/jimmylai-dev/tmux-model-usage.git
 ```
 
 Add the following to your tmux configuration and reload it. Replace the example path with the location of your clone.
