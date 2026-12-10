@@ -12,6 +12,8 @@ tmux-model-usage shows the five-hour subscription usage for Claude Code, Codex, 
 ```
 ![tmux-model-usage dashboard in the top-right corner of a tmux window](docs/screenshot.png)
 
+The screenshot shows three rows, set with `set -g @model_usage_rows 'claude codex agy'`. See [`@model_usage_rows`](#model_usage_rows).
+
 ## Requirements
 
 - tmux 3.8 or later with floating-pane support (`new-pane`), Python 3 (`python3`), and Bash.
@@ -132,6 +134,7 @@ The default is `${XDG_CACHE_HOME:-~/.cache}/tmux-model-usage`. Set `TMUX_MODEL_U
 ## Display
 
 - The percentage is the share **used**. Codex CLI's `/status` reports the share remaining.
+- The bar is filled from the displayed percentage, rounded up to whole cells: any value from `1%` fills at least one of the ten cells, and `31%` fills four.
 - The last column shows the time until the quota resets.
 - An expired reset time displays `0%` with no countdown. The unused Antigravity quota (100% remaining) also displays `0%` with no countdown. Claude Code and Codex entries with a future reset time keep their countdown even at `0%`.
 - A provider with no usable data displays `--`.
