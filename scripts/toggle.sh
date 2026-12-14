@@ -43,6 +43,7 @@ remove_owned_panes() {
     seen="$seen$pane "
     if [[ "$selection" = all || "$linked" = 1 || "$count" = 1 || $'\n'"$windows"$'\n' != *$'\n'"$window"$'\n'* ]]; then
       tmux kill-pane -t "$pane" 2>/dev/null || true
+      tmux set-option -wqu -t "$window" @model_usage_last 2>/dev/null || true
     else
       # A floating pane keeps its offset when the window resizes; pin it back to the corner.
       tmux move-pane -t "$pane" -P top-right 2>/dev/null || true
@@ -91,14 +92,26 @@ open_window() {
 
   # Focus never stays on the dashboard. Once it is the last pane, close it instead:
   # last-pane would fail with "no last pane" when the work pane exits.
-  # Act only while the dashboard is active: the hook can also fire when the user
-  # switches between other panes, and last-pane would then undo that switch.
+  # The hook fires on every pane change in the window, so it acts only while the
+  # dashboard is active; otherwise last-pane would undo the user's switch.
+  # Bouncing back makes the dashboard the last pane and breaks prefix + ;.
+  # Each other switch records the last pane, and a bounce visits it and returns,
+  # which restores it. run-shell -C expands the recorded ID before running.
+  local last_row='#{?#{&&:#{pane_last},#{!=:#{@model_usage},1}},#{pane_id},}'
+  local last_exists='#{?#{==:#{pane_id},#{@model_usage_last}},1,}'
   pane="$(tmux new-pane -dA -B none -x "$width" -y "$height" \
     -X "$((window_width - width))" -Y 0 -t "$target" -P -F '#{pane_id}' \
     -e PYTHONIOENCODING=utf-8 python3 "$CURRENT_DIR/render.py" --refresh "$refresh" --rows "$rows")" || return 1
   if ! tmux select-pane -d -t "$pane" ';' \
     set-hook -p -t "$pane" window-pane-changed \
-      "if-shell -F -t '$pane' '#{pane_active}' { if-shell -F -t '$pane' '#{==:#{window_panes},1}' { kill-pane -t '$pane' } { last-pane -Z -t '$pane' } }" ';' \
+      "if-shell -F -t '$pane' '#{pane_active}' {
+        if-shell -F -t '$pane' '#{==:#{window_panes},1}' { kill-pane -t '$pane' } {
+          last-pane -Z -t '$pane'
+          if-shell -F -t '$pane' '#{P:$last_exists}' {
+            run-shell -C -t '$pane' \"select-pane -Z -t '#{@model_usage_last}' ; last-pane -Z -t '$pane'\"
+          }
+        }
+      } { set-option -wF -t '$pane' @model_usage_last '#{P:$last_row}' }" ';' \
     set-option -p -t "$pane" @model_usage_owner "$session" ';' \
     set-option -p -t "$pane" @model_usage 1; then
     tmux kill-pane -t "$pane"
