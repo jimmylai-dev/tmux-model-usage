@@ -121,7 +121,10 @@ def render_frame(usage, color=False, rows=NAMES):
         if color:
             line = colorize_line(name, percent, line)
         lines.append(edge("│") + line + edge("│"))
-    return "\x1b[2J\x1b[H" + "\n".join([edge(f"╭{border}╮"), *lines, edge(f"╰{border}╯")])
+    # Every line fills the pane, so a frame overwrites the last one in place. Clearing first
+    # (ESC[2J) makes tmux erase the box rows with EL in a scroll region, and iTerm2 then
+    # leaves the text left of the box undrawn until it is selected.
+    return "\x1b[H" + "\n".join([edge(f"╭{border}╮"), *lines, edge(f"╰{border}╯")])
 
 
 # The alternate screen keeps redraws out of the scrollback. Mouse reporting hands wheel and
