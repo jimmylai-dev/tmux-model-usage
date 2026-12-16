@@ -2,3 +2,5 @@
 *.sh text eol=lf
 *.tmux text eol=lf
 *.py text eol=lf
+# WSL git has no autocrlf, so a CRLF README shows as fully modified there.
+*.md text eol=lf
