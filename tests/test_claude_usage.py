@@ -37,7 +37,8 @@ class StatuslineTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.cache = self.root / "override" / "claude.json"
-        self.env = {key: value for key, value in os.environ.items() if not key.startswith("ANTHROPIC_")}
+        self.env = {key: value for key, value in os.environ.items()
+                    if not key.startswith("ANTHROPIC_") and key != "CLAUDE_CONFIG_DIR"}
         self.env["TMUX_MODEL_USAGE_CACHE_DIR"] = str(self.cache.parent)
         self.forwarded = self.root / "forwarded"
         self.command = (sys.executable, "-c", """
@@ -67,7 +68,7 @@ sys.exit(3)
         updated_at = cached.pop("updated_at")
         self.assertLessEqual(before, updated_at)
         self.assertLessEqual(updated_at, int(time.time()))
-        self.assertEqual(cached, {"used_percentage": 23.5, "resets_at": NOW + 4320})
+        self.assertEqual(cached, {"account": "", "used_percentage": 23.5, "resets_at": NOW + 4320})
         self.assertEqual(list(self.cache.parent.iterdir()), [self.cache])
         self.assertEqual(stat.S_IMODE(self.cache.parent.stat().st_mode), 0o700)
 
@@ -96,7 +97,8 @@ sys.exit(3)
         self.assertEqual(list(self.cache.parent.iterdir()), [self.cache])
 
     def cached(self):
-        return {key: value for key, value in json.loads(self.cache.read_bytes()).items() if key != "updated_at"}
+        return {key: value for key, value in json.loads(self.cache.read_bytes()).items()
+                if key not in ("updated_at", "account")}
 
     def test_stale_session_does_not_overwrite_newer_quota(self):
         self.assert_forwarded(status_payload(used=4))
@@ -111,6 +113,16 @@ sys.exit(3)
             with self.subTest(used=used, resets=resets):
                 self.assert_forwarded(status_payload(used=used, resets=resets))
                 self.assertEqual(self.cached(), {"used_percentage": used, "resets_at": resets})
+
+    def test_other_account_overwrites_and_keeps_its_own_staleness(self):
+        self.env["CLAUDE_CONFIG_DIR"] = "/home/user/.claude-sub2"
+        self.assert_forwarded(status_payload(used=0, resets=NOW + 5000))
+        self.env["CLAUDE_CONFIG_DIR"] = "/home/user/.claude-sub1"
+        self.assert_forwarded(status_payload(used=6, resets=NOW + 4400))
+        self.assertEqual(self.cached(), {"used_percentage": 6, "resets_at": NOW + 4400})
+        self.assert_forwarded(status_payload(used=2, resets=NOW + 4400))
+        self.assertEqual(self.cached(), {"used_percentage": 6, "resets_at": NOW + 4400})
+        self.assertEqual(json.loads(self.cache.read_bytes())["account"], "/home/user/.claude-sub1")
 
     def test_no_command_writes_cache_and_exits_silently(self):
         result = self.run_statusline(status_payload())

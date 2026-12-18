@@ -22,18 +22,27 @@ SPEND_INTERVAL = 60
 SPEND_TIMEOUT = 3
 
 
-def _cached_quota(path):
+def _claude_account():
+    # Each subscription account runs with its own CLAUDE_CONFIG_DIR; unset means the default.
+    return os.environ.get("CLAUDE_CONFIG_DIR", "")
+
+
+def _cached_quota(path, account):
+    # Only the same account's cache is comparable; another account's data is replaced.
     try:
         with path.open("rb") as stream:
-            return parse_claude_quota(json.load(stream))
+            data = json.load(stream)
     except (OSError, ValueError, RuntimeError):
         return None
+    if not isinstance(data, dict) or data.get("account") != account:
+        return None
+    return parse_claude_quota(data)
 
 
 def _is_stale(quota, cached):
-    # Several Claude Code sessions share this cache, and an idle one keeps reporting the
-    # quota from its last API response. Usage only grows within a window, so a lower
-    # percentage for the same window, or an earlier window, is older data.
+    # Several Claude Code sessions of one account share this cache, and an idle one keeps
+    # reporting the quota from its last API response. Usage only grows within a window, so
+    # a lower percentage for the same window, or an earlier window, is older data.
     if cached is None:
         return False
     used_percentage, resets_at = quota
@@ -50,9 +59,11 @@ def cache_quota(payload):
 
     used_percentage, resets_at = quota
     path = claude_cache_path()
-    if _is_stale(quota, _cached_quota(path)):
+    account = _claude_account()
+    if _is_stale(quota, _cached_quota(path, account)):
         return
     _write_json(path, {
+        "account": account,
         "used_percentage": used_percentage,
         "resets_at": resets_at,
         "updated_at": int(time.time()),
